@@ -1,4 +1,4 @@
-# Rodabola
+# Ride It
 
 Juego web cozy en isométrico: inclina el mapa y lleva la bola a la meta. 60 niveles en seis mundos, un mapa nuevo cada día con tabla mundial y una bola a tu gusto.
 
