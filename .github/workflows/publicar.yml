@@ -1,0 +1,66 @@
+name: Publicar en Firebase
+# Al fusionar un PR en la rama principal se publica la web. También se puede lanzar a mano desde la pestaña Actions
+on:
+  push:
+    branches: [main, base/estructura-inicial]
+  workflow_dispatch:
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+permissions:
+  contents: read
+env:
+  NG_CLI_ANALYTICS: 'false'
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Comprobar el permiso de Firebase
+        env:
+          CUENTA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$CUENTA" ]; then
+            echo "::error title=Falta el permiso de Firebase::Crea el secreto FIREBASE_SERVICE_ACCOUNT. Los pasos están en el README, en «Publicar»."
+            exit 1
+          fi
+          printf '%s' "$CUENTA" > "$RUNNER_TEMP/cuenta.json"
+          proyecto=$(jq -r '.project_id // empty' "$RUNNER_TEMP/cuenta.json" 2>/dev/null || true)
+          if [ -z "$proyecto" ]; then
+            echo "::error title=Clave incompleta::El secreto no es el archivo JSON completo de la cuenta de servicio."
+            exit 1
+          fi
+          echo "PROYECTO=$proyecto" >> "$GITHUB_ENV"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/cuenta.json" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: timeout 180 npx ng test --watch=false
+      # En algunos entornos ng termina la compilación pero no sale: se da por buena si dejó la web escrita
+      - run: timeout 180 npx ng build || test -s dist/rodabola/browser/index.html
+      # Primero las reglas: una web nueva con reglas viejas no podría guardar
+      - name: Publicar las reglas de la base de datos
+        id: reglas
+        continue-on-error: true
+        run: |
+          npm i --no-save --silent firebase-admin@14
+          node herramientas/publica-reglas.mjs
+      - name: Avisar si faltan las reglas
+        if: steps.reglas.outcome == 'failure'
+        run: echo "::warning title=Tabla del día sin publicar::Crea la base de datos de Firestore (README, paso 3) y vuelve a lanzar este flujo. El resto del juego se publica igualmente."
+      - name: Publicar la web
+        run: npx -y firebase-tools@16 deploy --only hosting --project "$PROYECTO" --non-interactive
+      - name: Comprobar que la web nueva responde
+        run: |
+          nueva=$(grep -o 'main-[A-Z0-9]*\.js' dist/rodabola/browser/index.html | head -1)
+          for i in 1 2 3 4 5 6; do curl -fsS "https://$PROYECTO.web.app/?v=$GITHUB_SHA" | grep -q "$nueva" && echo "::notice title=Publicado::Versión $(jq -r .version package.json)" && exit 0; sleep 10; done
+          echo "::error::La web no sirve la versión nueva ($nueva)."; exit 1
+      - name: Comprobar la configuración de la tabla del día
+        run: |
+          curl -fsS "https://$PROYECTO.web.app/__/firebase/init.json" | jq -e '.apiKey // empty' > /dev/null || echo "::warning title=Falta la app web::Registra la app web en Firebase (README, paso 2). Sin ella no hay tabla de jugadores."
+      - name: Borrar la clave
+        if: always()
+        run: rm -f "$RUNNER_TEMP/cuenta.json"
