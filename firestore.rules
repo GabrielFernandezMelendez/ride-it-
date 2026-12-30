@@ -1,0 +1,22 @@
+rules_version = '2';
+// Una marca por jugador y día. Solo se escribe la propia, en el mapa de hoy, y el tiempo nunca empeora.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function dosCifras(n) { return n < 10 ? '0' + string(n) : string(n); }
+    function fecha(t) { return string(t.year()) + '-' + dosCifras(t.month()) + '-' + dosCifras(t.day()); }
+    // España va una o dos horas por delante de UTC según la época del año
+    function esHoy(dia) { return dia == fecha(request.time + duration.value(1, 'h')) || dia == fecha(request.time + duration.value(2, 'h')); }
+    function valida(d) {
+      return d.keys().hasOnly(['apodo', 'ms', 'color', 'lunares', 'cuando']) && d.keys().hasAll(['apodo', 'ms', 'color', 'lunares', 'cuando'])
+        && d.apodo is string && d.apodo.size() > 0 && d.apodo.size() <= 16
+        && d.ms is int && d.ms >= 3000 && d.ms <= 3600000
+        && d.color is string && d.color.matches('^#[0-9a-f]{6}$') && d.lunares is string && d.lunares.matches('^#[0-9a-f]{6}$')
+        && d.cuando == request.time;
+    }
+    match /dias/{dia}/marcas/{uid} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && request.auth.uid == uid && esHoy(dia) && valida(request.resource.data);
+      allow update: if request.auth != null && request.auth.uid == uid && esHoy(dia) && valida(request.resource.data) && request.resource.data.ms <= resource.data.ms;
+    }
+  }
+}
