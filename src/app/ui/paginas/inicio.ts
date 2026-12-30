@@ -13,7 +13,7 @@ import { LienzoEscena } from '../organismos/lienzo-escena';
 @Component({
   selector: 'app-inicio', imports: [RouterLink, BolaDibujo, Estrella, Icono, LienzoEscena], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<div class="tope"><span class="total"><app-estrella />{{ progreso.estrellas() }} estrellas</span><a class="mia" routerLink="/mi-bola"><app-bola [aspecto]="progreso.bola()" [lado]="32" />Mi bola</a></div>
-    <h1>Rodabola</h1><p>Inclina el mapa y llévala a la meta</p>
+    <h1>Ride It</h1><p>Inclina el mapa y llévala a la meta</p>
     <app-lienzo-escena [nivel]="isla" [aspecto]="progreso.bola()" [pasea]="true" />
     <nav><a class="boton jugar" [routerLink]="['/nivel', progreso.nivelActual()]"><app-icono nombre="jugar" [lado]="28" />Jugar nivel {{ progreso.nivelActual() }}</a>
       <a class="tarjeta dia" routerLink="/dia"><b class="rotulo">Mapa del día</b>{{ hoy() }}</a><a class="tarjeta" routerLink="/niveles"><b class="rotulo">Niveles</b>{{ progreso.completados() }} de {{ total }} hechos</a></nav>`,
