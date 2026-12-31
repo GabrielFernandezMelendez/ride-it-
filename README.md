@@ -1,6 +1,6 @@
 # Ride It
 
-Juego web cozy en isométrico: inclina el mapa y lleva la bola a la meta. 60 niveles en seis mundos, un mapa nuevo cada día con tabla mundial y una bola a tu gusto.
+Juego web cozy en isométrico: inclina el mapa y lleva la bola a la meta. 120 niveles en doce mundos, nueve mecánicas que se van acumulando, un mapa nuevo cada día con tabla mundial y una bola a tu gusto.
 
 ## Ponerlo en marcha
 
@@ -35,7 +35,10 @@ Hexagonal, con la interfaz en atomic design.
 | `src/app/infraestructura` | Adaptadores: guardado local, Firebase y dibujo en canvas |
 | `src/app/ui` | `atomos`, `moleculas`, `organismos` y `paginas` |
 
-- **Mapas.** Salen de una semilla, así que no se guardan ni se descargan. Se descarta todo mapa sin camino a la meta y a las tres estrellas, y las pruebas juegan los 60 niveles y dos años de mapas del día. Cambiar `generador.ts` o las semillas de `mundos.ts` cambia los mapas de todos: si se hace con el juego publicado, los tiempos guardados dejan de ser comparables.
+- **Mapas.** Salen de una semilla, así que no se guardan ni se descargan. `piloto.ts` es un jugador automático que prueba cada mapa al generarlo: si se cae o no llega, se descarta y se prueba otro. Las pruebas repasan los 120 niveles y dos años de mapas del día. Cambiar `generador.ts`, `senda.ts`, `terrazas.ts`, `mecanicas.ts` o la física cambia los mapas de todos: sube `VERSION_MAPAS` en `mundos.ts`, y los jugadores conservarán niveles y estrellas pero no los tiempos.
+- **Mecánicas.** Están en `mecanicas.ts`, con el nivel en que se estrena cada una: saltos (6), baldosas que se caen (16), hielo (31), cintas (41), trampolines (51), ascensores (61), viento (71), losas al compás (81) y botones (101). Para añadir otra: su ficha, su casilla en `nivel.ts`, su física en `simulacion.ts`, su pieza en `senda.ts` y su dibujo en `pincel.ts`.
+- **Estrellas.** Dos están en el mapa y la tercera se gana bajando del tiempo objetivo, que sale de la marca del piloto.
+- **Sonido.** Música y efectos se sintetizan con Web Audio a partir de `partituras.ts`: no hay archivos de audio.
 - **Física.** A paso fijo de 1/120 s y reloj medido en pasos: un móvil lento no da ventaja ni la quita.
 - **Mapa del día.** Cambia a medianoche en España. Cada jugador tiene una marca por día en `dias/{fecha}/marcas/{uid}`. El puesto y la gráfica se calculan con recuentos: abrir la tabla cuesta unas 35 lecturas, sean cuantos sean los jugadores.
 - **Trampas.** Las reglas impiden tocar marcas ajenas, otros días, empeorar el tiempo o bajar de 3 segundos. El tiempo lo mide el navegador, así que alguien con conocimientos podría enviar uno falso.

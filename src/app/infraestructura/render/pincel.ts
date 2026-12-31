@@ -1,5 +1,5 @@
 import { AspectoBola } from '../../dominio/bola';
-import { altura, Casilla, Cosa, esquinas, esRampa, Terreno, VACIO } from '../../dominio/nivel';
+import { altura, Casilla, Cosa, esquinas, esRampa, Suelo, Terreno, VACIO } from '../../dominio/nivel';
 import { Bola } from '../../dominio/simulacion';
 import { TEMAS } from './temas';
 
@@ -7,6 +7,9 @@ type P2 = [number, number];
 /** Tamaño de casilla y posición en pantalla del vértice (0,0). */
 export interface Vista { W: number; ox: number; oy: number; }
 
+/** Color de la tapa de las casillas especiales, en ajedrez. */
+const TAPAS: Partial<Record<Suelo, P2S>> = { c: ['#e9b872', '#dfaa60'], i: ['#c9f0fb', '#b5e6f6'], f: ['#6b6fb0', '#6165a5'], t: ['#ff9d5c', '#f79150'], e: ['#b69cf0', '#a98de8'], v: ['#dff5ee', '#d0eee4'], x: ['#ff9fc0', '#f78fb3'], u: ['#ffe08a', '#ffd873'], y: ['#ffd15c', '#f7c548'] };
+type P2S = [string, string];
 const VUELTA = Math.PI * 2, SOMBRA = 'rgba(50,25,70,.2)', ALTO = .44;
 const azar = (x: number, y: number) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
 const movimientoReducido = matchMedia('(prefers-reduced-motion: reduce)');
@@ -20,6 +23,20 @@ export function encuadra(t: Terreno, ancho: number, alto: number, margen: { arri
   for (const c of t.cosas) { const alt = { arbol: 2.6, pino: 2.6, molino: 3.1, faro: 4.6, casa: 2 }[c.tipo as string]; if (alt) mira(c.x + .5, c.y + .5, t.casilla(c.x, c.y)!.h + alt * (c.escala ?? 1)); }
   const libreX = ancho - margen.lados * 2, libreY = alto - margen.arriba - margen.abajo, W = Math.min(libreX / (x1 - x0), libreY / (y1 - y0), maximo);
   return { W, ox: ancho / 2 - (x0 + x1) / 2 * W, oy: margen.arriba + libreY / 2 - (y0 + y1) / 2 * W };
+}
+
+/** Si el mapa entero se vería demasiado pequeño, lo dibuja a un tamaño cómodo y dice cuánto puede desplazarse la cámara. */
+export function encuadraPartida(t: Terreno, ancho: number, alto: number, margen: { arriba: number; abajo: number; lados: number }, minimo = 42): { vista: Vista; sobra: number } {
+  const todo = encuadra(t, ancho, alto, margen);
+  if (todo.W >= minimo) return { vista: todo, sobra: 0 };
+  const porAncho = encuadra(t, ancho, 1e5, margen), W = Math.max(todo.W, Math.min(minimo, porAncho.W)), libre = alto - margen.arriba - margen.abajo;
+  return { vista: { W, ox: ancho / 2 + (todo.ox - ancho / 2) * W / todo.W, oy: margen.arriba + libre / 2 + (todo.oy - margen.arriba - libre / 2) * W / todo.W }, sobra: Math.max(0, libre * (W / todo.W - 1) / 2) };
+}
+/** Altura en pantalla de la bola, para que la cámara la siga. */
+export const enPantalla = (v: Vista, x: number, y: number, z: number) => v.oy + (x + y) * v.W / 4 - z * v.W * ALTO;
+
+/** Punto medio de una lista de esquinas. */
+function centro(p: P2[]): P2 { return [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length];
 }
 
 /** Dibuja un terreno isométrico en un canvas 2D, de atrás hacia delante. */
@@ -41,7 +58,7 @@ export class Pincel {
     const d0 = Math.floor(bola.x) + Math.floor(bola.y), delante: (readonly [number, number])[] = [];
     for (const c of this.n.celdas) {
       const d = c[0] + c[1];
-      const tapa = this.n.casilla(c[0], c[1])!.h > bola.z + .3 || this.porCelda.get(c[0] + ',' + c[1])?.some(o => o.tipo !== 'meta');
+      const tapa = (this.n.casilla(c[0], c[1])?.h ?? VACIO) > bola.z + .3 || this.porCelda.get(c[0] + ',' + c[1])?.some(o => o.tipo !== 'meta');
       if (d <= d0 || (d <= d0 + 2 && !tapa)) una(c); else delante.push(c);
     }
     this.bola(bola, aspecto);
@@ -49,13 +66,18 @@ export class Pincel {
   }
 
   private celda(x: number, y: number, t: number) {
-    const g = this.g, { W } = this.v, n = this.n, c = n.casilla(x, y)!, T = TEMAS[n.tema(x, y)], e = esquinas(c), r = azar(x, y);
-    const A = this.punto(x, y, e[0]), B = this.punto(x + 1, y, e[1]), C = this.punto(x + 1, y + 1, e[2]), D = this.punto(x, y + 1, e[3]);
+    const g = this.g, { W } = this.v, n = this.n, c = n.casilla(x, y);
+    if (!c) return this.hueco(x, y);
+    const T = TEMAS[n.tema(x, y)], e = esquinas(c), r = azar(x, y), viva = n.viva?.(x, y) ?? 0;
+    // Lo que está a punto de irse tiembla
+    const dx = viva && 'cxy'.includes(c.k) && !quieto() ? Math.sin(t * 60 + x) * W * .025 * viva : 0, P = (a: number, b: number, z: number): P2 => { const q = this.punto(a, b, z); return [q[0] + dx, q[1]]; };
+    const A = P(x, y, e[0]), B = P(x + 1, y, e[1]), C = P(x + 1, y + 1, e[2]), D = P(x, y + 1, e[3]);
     this.cara(c, n.casilla(x, y + 1), D, C, e[3], e[2], T.izquierda, x, y + 1, x + 1, y + 1, false, r);
     this.cara(c, n.casilla(x + 1, y), B, C, e[1], e[2], T.derecha, x + 1, y, x + 1, y + 1, true, r);
-    const par = (x + y) % 2 !== 0, tapa = c.k === 'w' ? T.agua : c.k === 'b' ? '#b9773f' : c.k === 'g' ? (par ? T.hierba : T.hierba2) : (par ? T.camino : T.camino2);
+    const par = (x + y) % 2 !== 0, especial = TAPAS[c.k], tapa = especial ? especial[par ? 0 : 1] : c.k === 'w' ? T.agua : c.k === 'b' ? '#b9773f' : c.k === 'g' ? (par ? T.hierba : T.hierba2) : (par ? T.camino : T.camino2);
     this.poli([A, B, C, D], tapa);
     g.strokeStyle = tapa; g.lineWidth = .8; g.stroke();
+    if (especial || c.k === 's') this.especial(c, [A, B, C, D], x, y, t, viva);
     if (c.k === 'w') {
       const m = this.punto(x + .5, y + .5, e[0]), o = quieto() ? 0 : Math.sin(t * 1.4 + x + y) * W * .05;
       g.strokeStyle = 'rgba(255,255,255,.65)'; g.lineWidth = W * .035; g.lineCap = 'round';
@@ -90,18 +112,73 @@ export class Pincel {
     }
   }
 
+  /** Rastro de una casilla que ahora mismo no está, para saber dónde volverá. */
+  private hueco(x: number, y: number) {
+    const c = this.n.fija?.(x, y), g = this.g, W = this.v.W;
+    if (!c) return;
+    const m = .1, pts = [[m, m], [1 - m, m], [1 - m, 1 - m], [m, 1 - m]].map(([a, b]) => this.punto(x + a, y + b, c.h));
+    g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath();
+    g.setLineDash([W * .09, W * .08]); g.lineWidth = W * .04; g.strokeStyle = TEMAS[this.n.tema(x, y)].oscuro ? 'rgba(255,255,255,.6)' : 'rgba(59,35,64,.45)'; g.stroke(); g.setLineDash([]);
+  }
+
+  /** Lo que distingue a cada casilla especial. No depende solo del color. */
+  private especial(c: Casilla, esq: P2[], x: number, y: number, t: number, viva: number) {
+    const g = this.g, W = this.v.W, [mx, my] = centro(esq), dx = mx - this.punto(x + .5, y + .5, c.h)[0], z = c.h;
+    const P = (a: number, b: number, k = 0): P2 => { const q = this.punto(x + a, y + b, z + k); return [q[0] + dx, q[1]]; };
+    const linea = (pts: P2[], color: string, ancho: number) => { g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.strokeStyle = color; g.lineWidth = W * ancho; g.lineCap = g.lineJoin = 'round'; g.stroke(); };
+    switch (c.k) {
+      case 's':
+        this.elip(mx, my, W * .3, W * .15, viva ? '#57b061' : '#ffffff'); this.elip(mx, my, W * .2, W * .1, viva ? '#d8f2c4' : '#e7cfa6'); break;
+      case 'c':
+        linea([P(.15, .45), P(.4, .55), P(.5, .35), P(.8, .5)], '#8a5a34', .035); linea([P(.5, .35), P(.45, .12)], '#8a5a34', .035); linea([P(.4, .55), P(.55, .85)], '#8a5a34', .035); break;
+      case 'i':
+        linea([P(.2, .55), P(.55, .2)], 'rgba(255,255,255,.95)', .05); linea([P(.5, .75), P(.78, .47)], 'rgba(255,255,255,.95)', .035); break;
+      case 'f': {
+        const [a, b] = c.d!, corre = quieto() ? .5 : (t * 1.1) % 1;
+        // Flechas que avanzan hacia donde empuja
+        for (const k of [-.5, 0, .5]) {
+          const f = k + corre * .5 - .1; if (Math.abs(f) > .42) continue;
+          const pt = (u: number, l: number): P2 => P(.5 + a * u + b * l, .5 + b * u + a * l);
+          linea([pt(f - .1, -.24), pt(f + .08, 0), pt(f - .1, .24)], '#fff1a8', .07);
+        }
+        break;
+      }
+      case 't':
+        this.elip(mx, my, W * .34, W * .17, '#3b2340'); this.elip(mx, my - W * .06, W * .32, W * .16, '#ffffff'); this.elip(mx, my - W * .07, W * .23, W * .115, '#d63e2a'); break;
+      case 'e':
+        linea([P(.12, .12), P(.88, .12), P(.88, .88), P(.12, .88), P(.12, .12)], '#7a5bc4', .05);
+        linea([[mx - W * .11, my - W * .02], [mx, my - W * .1], [mx + W * .11, my - W * .02]], '#ffffff', .055); linea([[mx - W * .11, my + W * .04], [mx, my + W * .12], [mx + W * .11, my + W * .04]], '#ffffff', .055); break;
+      case 'v': {
+        const [a, b] = c.d!, corre = quieto() ? .5 : (t * 1.6 + azar(x, y)) % 1;
+        const raya = (l: number, k: number, fuerte: number) => { const u = (corre + k) % 1 - .5, q = (v: number): P2 => P(.5 + a * v + b * l, .5 + b * v + a * l, .18 + Math.sin((v + k) * 6) * .05); linea([q(u - .22), q(u - .07), q(u + .08), q(u + .22)], `rgba(74,140,160,${fuerte})`, .045); };
+        // En calma se ven dos rayas quietas en el suelo; con la racha, tres que corren
+        if (viva > .05) { raya(-.28, 0, viva); raya(0, .45, viva); raya(.28, .2, viva); }
+        const flecha = (v: number, l: number): P2 => P(.5 + a * v + b * l, .5 + b * v + a * l);
+        linea([flecha(.12, -.12), flecha(.26, 0), flecha(.12, .12)], 'rgba(74,140,160,.75)', .05); linea([flecha(-.26, 0), flecha(.24, 0)], 'rgba(74,140,160,.75)', .05); break;
+      }
+      case 'x':
+        linea([P(.14, .14), P(.86, .14), P(.86, .86), P(.14, .86), P(.14, .14)], '#ffffff', .05); this.elip(mx - W * .045, my + W * .035, W * .055, W * .035, '#b03a68'); linea([[mx, my + W * .025], [mx, my - W * .12], [mx + W * .08, my - W * .08]], '#b03a68', .035); break;
+      case 'u': {
+        const alto = viva ? .02 : .1;
+        this.elip(mx, my, W * .28, W * .14, '#3b2340'); this.elip(mx, my - W * alto * .5, W * .23, W * .115, '#a32917'); this.elip(mx, my - W * alto, W * .23, W * .115, '#e04a33'); break;
+      }
+      case 'y':
+        for (const k of [.25, .5, .75]) linea([P(k, .1), P(k, .9)], '#c98a1e', .03);
+    }
+  }
+
   private cara(c: Casilla, vec: Casilla | null, p: P2, q: P2, zp: number, zq: number, color: string, xp: number, yp: number, xq: number, yq: number, derecha: boolean, r: number) {
     const e = vec && esquinas(vec), H = this.v.W * ALTO, g = this.g;
-    const bp = e ? e[0] : -1 - .55 * r, bq = e ? e[derecha ? 3 : 1] : bp - .25 * azar(yp, xp);
+    const fina = 'cxy'.includes(c.k), bp = fina ? Math.max(c.h - .32, e ? e[0] : VACIO) : e ? e[0] : -1 - .55 * r, bq = fina ? bp : e ? e[derecha ? 3 : 1] : bp - .25 * azar(yp, xp);
     if (zp <= bp + .001 && zq <= bq + .001) return;
     this.poli([p, q, this.punto(xq, yq, Math.min(bq, zq)), this.punto(xp, yp, Math.min(bp, zp))], color);
-    if (c.k === 'w' || (zp - bp <= .3 && zq - bq <= .3)) return;
+    if (c.k === 'w' || fina || (zp - bp <= .3 && zq - bq <= .3)) return;
     // Borde ondulado que cuelga
     const T = TEMAS[this.n.tema(Math.floor(Math.min(xp, xq)), Math.floor(Math.min(yp, yq)) - (derecha ? 0 : 1))], k = 4;
     const X = (a: number) => p[0] + (q[0] - p[0]) * a, Y = (a: number) => p[1] + (q[1] - p[1]) * a + H * .16;
     g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.lineTo(X(1), Y(1));
     for (let i = k; i > 0; i--) { const f = i / k, f2 = (i - 1) / k, m = (f + f2) / 2; g.quadraticCurveTo(X(m), Y(m) + H * (.12 + .16 * azar(xp * 7 + i, yp * 3)), X(f2), Y(f2)); }
-    g.closePath(); g.fillStyle = c.k === 'g' ? T.canto : T.camino2; g.fill();
+    g.closePath(); g.fillStyle = c.k === 'g' ? T.canto : TAPAS[c.k]?.[1] ?? T.camino2; g.fill();
   }
 
   private cosa(o: Cosa, t: number) {

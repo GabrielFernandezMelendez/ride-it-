@@ -14,5 +14,6 @@ export const rutas: Routes = [
   { path: 'dia/jugar', loadComponent: () => import('./ui/paginas/partida-dia').then(m => m.PartidaDia), title: 'Mapa del día · Ride It' },
   { path: 'dia/tabla', loadComponent: () => import('./ui/paginas/tabla').then(m => m.Tabla), title: 'Tabla del día · Ride It' },
   { path: 'mi-bola', loadComponent: () => import('./ui/paginas/mi-bola').then(m => m.MiBola), title: 'Mi bola · Ride It' },
+  { path: 'sonido', loadComponent: () => import('./ui/paginas/sonido').then(m => m.Sonido), title: 'Sonido · Ride It' },
   { path: '**', redirectTo: '' },
 ];

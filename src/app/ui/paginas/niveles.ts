@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, sig
 import { RouterLink } from '@angular/router';
 import { ProgresoService } from '../../aplicacion/progreso.service';
 import { tiempo } from '../../dominio/dia';
+import { estreno } from '../../dominio/mecanicas';
 import { mundoDe, MUNDOS, POR_MUNDO } from '../../dominio/mundos';
 import { abierto } from '../../dominio/progreso';
 import { Estrella } from '../atomos/estrella';
@@ -23,5 +24,5 @@ export class Niveles {
   protected readonly mundo = computed(() => { const m = mundoDe(this.alaVista()); return { nombre: MUNDOS[m].nombre, detalle: `Mundo ${m + 1}, niveles ${m * POR_MUNDO + 1} a ${(m + 1) * POR_MUNDO}` }; });
   protected readonly hecho = computed(() => this.progreso.progreso().niveles[this.elegido()]);
   protected readonly sePuede = computed(() => abierto(this.progreso.progreso(), this.elegido()));
-  protected readonly texto = computed(() => { const h = this.hecho(); return h ? 'Tu mejor tiempo: ' + tiempo(h.ms) : this.sePuede() ? 'Aún sin completar' : `Completa el ${this.elegido() - 1} para abrirlo`; });
+  protected readonly texto = computed(() => { const h = this.hecho(); const m = estreno(this.elegido()); return h?.ms ? 'Tu mejor tiempo: ' + tiempo(h.ms) : h ? 'Mapa nuevo: aún sin tiempo' : m ? 'Novedad: ' + m.nombre.toLowerCase() : this.sePuede() ? 'Aún sin completar' : `Completa el ${this.elegido() - 1} para abrirlo`; });
 }
