@@ -94,7 +94,7 @@ describe('Día y progreso', () => {
   it('al cambiar los mapas conserva niveles y estrellas, pero no los tiempos', () => {
     const p = progresoValido({ niveles: { 1: { estrellas: 3, ms: 9000 } }, dias: { '2026-12-31': { estrellas: 1, ms: 8000 } } }, 'Bola 1');
     expect(p.niveles[1]).toEqual({ estrellas: 3, ms: 0 }); expect(p.dias).toEqual({}); expect(mejor(p.niveles[1], { estrellas: 1, ms: 20000 })).toEqual({ estrellas: 3, ms: 20000 });
-    expect(p.ajustes).toEqual({ cancion: 'paseo', sonido: true }); expect(progresoValido({ ajustes: { cancion: null, sonido: false } }, 'x').ajustes).toEqual({ cancion: null, sonido: false });
+    expect(p.ajustes).toEqual({ cancion: 'musgo', sonido: true }); expect(progresoValido({ ajustes: { cancion: 'paseo' as never, sonido: true } }, 'x').ajustes.cancion).toBe('musgo'); expect(progresoValido({ ajustes: { cancion: null, sonido: false } }, 'x').ajustes).toEqual({ cancion: null, sonido: false });
   });
   it('calcula a cuántos ganas', () => { expect(porDelanteDe(212, 3918)).toBe(94); expect(porDelanteDe(1, 1)).toBe(0); });
   it('la tabla enseña a los primeros y a mis vecinos', () => {
