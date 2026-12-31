@@ -1,29 +1,26 @@
-import { Azar, azarDe, elige, entero } from './azar';
+import { Azar, elige, entero } from './azar';
 import { Casilla, Cosa, creaNivel, esSolido, Nivel, NombreTema, Punto, Suelo, TipoCosa } from './nivel';
 
-const PLANTAS: Record<NombreTema, { alto: TipoCosa[]; bajo: TipoCosa[]; hito: TipoCosa }> = {
+export const PLANTAS: Record<NombreTema, { alto: TipoCosa[]; bajo: TipoCosa[]; hito: TipoCosa }> = {
   pradera: { alto: ['arbol'], bajo: ['seta', 'roca'], hito: 'molino' },
   otono: { alto: ['arbol', 'pino'], bajo: ['seta', 'seta', 'roca'], hito: 'casa' },
   nieve: { alto: ['pino'], bajo: ['roca'], hito: 'casa' },
   costa: { alto: ['arbol'], bajo: ['roca'], hito: 'faro' },
   cerezos: { alto: ['arbol'], bajo: ['seta', 'roca'], hito: 'casa' },
   noche: { alto: ['pino', 'arbol'], bajo: ['seta'], hito: 'faro' },
+  selva: { alto: ['arbol'], bajo: ['seta', 'roca'], hito: 'casa' },
+  nubes: { alto: ['arbol'], bajo: ['roca'], hito: 'molino' },
+  farolillos: { alto: ['arbol', 'pino'], bajo: ['seta'], hito: 'casa' },
+  volcan: { alto: ['pino'], bajo: ['roca', 'roca', 'seta'], hito: 'casa' },
+  relojes: { alto: ['pino', 'arbol'], bajo: ['roca'], hito: 'molino' },
+  aurora: { alto: ['pino'], bajo: ['roca', 'seta'], hito: 'faro' },
 };
 
 /**
- * Terrazas que bajan hacia el jugador, unidas por rampas que alternan de lado.
- * La dificultad (0 a 1) añade terrazas, huecos y agua. Se descarta todo mapa en el que
- * no se pueda llegar rodando a la meta y a las tres estrellas.
+ * Primeros niveles: terrazas anchas que bajan hacia el jugador, unidas por rampas que alternan de lado.
+ * La dificultad (0 a 1) añade terrazas, huecos y agua. Devuelve null si no se llega rodando a todo.
  */
-export function generaNivel(semilla: number, dificultad: number, tema: NombreTema): Nivel {
-  for (let intento = 0; intento < 400; intento++) {
-    const n = construye(azarDe(semilla + intento * 7919), dificultad, tema);
-    if (n) return n;
-  }
-  throw new Error('No se ha podido generar el nivel ' + semilla);
-}
-
-function construye(r: Azar, dif: number, tema: NombreTema): Nivel | null {
+export function construyeTerrazas(r: Azar, dif: number, tema: NombreTema): Nivel | null {
   const mapa = new Map<string, Casilla>(), cosas: Cosa[] = [], ruta: Punto[] = [], girado = r() < .5;
   const terrazas = Math.min(5, 3 + Math.floor(dif * 1.7 + r() * .7));
   const pon = (x: number, y: number, h: number, k: Suelo) => mapa.set(x + ',' + y, { h, k });
@@ -67,8 +64,8 @@ function construye(r: Azar, dif: number, tema: NombreTema): Nivel | null {
   const salida: Punto = [entradas[0], fila(0)];
   cosas.push(meta);
 
-  // Una estrella en tres terrazas distintas, fuera del camino siempre que se pueda
-  const turnos = Array.from({ length: terrazas }, (_, i) => i).sort(() => r() - .5).slice(0, 3);
+  // Una estrella en dos terrazas distintas, fuera del camino siempre que se pueda
+  const turnos = Array.from({ length: terrazas }, (_, i) => i).sort(() => r() - .5).slice(0, 2);
   for (const i of turnos) {
     const libres: Punto[] = [];
     for (let x = F[i][0]; x <= F[i][1]; x++) for (const f of [0, 1]) if (hay(x, fila(i) + f)?.k === 'g') libres.push([x, fila(i) + f]);

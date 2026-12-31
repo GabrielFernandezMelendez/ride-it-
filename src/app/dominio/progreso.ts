@@ -1,15 +1,23 @@
+import { Ajustes, ajustesValidos } from './ajustes';
 import { AspectoBola, aspectoValido } from './bola';
 import { limpiaApodo } from './clasificacion';
-import { TOTAL_NIVELES } from './mundos';
+import { TOTAL_NIVELES, VERSION_MAPAS } from './mundos';
 
+/** `ms` es 0 cuando el nivel se completó con unos mapas anteriores. */
 export interface Resultado { estrellas: number; ms: number; }
-export interface Progreso { niveles: Record<number, Resultado>; dias: Record<string, Resultado>; bola: AspectoBola; apodo: string; }
+export interface Progreso { niveles: Record<number, Resultado>; dias: Record<string, Resultado>; bola: AspectoBola; apodo: string; ajustes: Ajustes; mapas: number; }
 
 export function progresoValido(p: Partial<Progreso> | null, apodoNuevo: string): Progreso {
-  return { niveles: p?.niveles ?? {}, dias: p?.dias ?? {}, bola: aspectoValido(p?.bola), apodo: limpiaApodo(p?.apodo ?? '') || apodoNuevo };
+  const alDia = p?.mapas === VERSION_MAPAS, niveles = p?.niveles ?? {};
+  return {
+    mapas: VERSION_MAPAS, ajustes: ajustesValidos(p?.ajustes), dias: (alDia && p?.dias) || {},
+    // Con mapas nuevos se conservan los niveles abiertos y sus estrellas, pero no los tiempos
+    niveles: alDia ? niveles : Object.fromEntries(Object.entries(niveles).map(([n, r]) => [n, { ...r, ms: 0 }])),
+    bola: aspectoValido(p?.bola), apodo: limpiaApodo(p?.apodo ?? '') || apodoNuevo,
+  };
 }
 /** Se guardan por separado las mejores estrellas y el mejor tiempo. */
-export const mejor = (a: Resultado | undefined, b: Resultado): Resultado => a ? { estrellas: Math.max(a.estrellas, b.estrellas), ms: Math.min(a.ms, b.ms) } : b;
+export const mejor = (a: Resultado | undefined, b: Resultado): Resultado => a ? { estrellas: Math.max(a.estrellas, b.estrellas), ms: a.ms ? Math.min(a.ms, b.ms) : b.ms } : b;
 
 export const estrellasTotales = (p: Progreso) => Object.values(p.niveles).reduce((s, r) => s + r.estrellas, 0);
 export const completados = (p: Progreso) => Object.keys(p.niveles).length;

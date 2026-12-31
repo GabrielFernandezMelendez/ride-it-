@@ -2,10 +2,11 @@ import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, Elemen
 import { AspectoBola } from '../../dominio/bola';
 import { Nivel } from '../../dominio/nivel';
 import { Resultado } from '../../dominio/progreso';
-import { Simulacion } from '../../dominio/simulacion';
-import { encuadra, Pincel, prepara, quieto } from '../../infraestructura/render/pincel';
+import { Simulacion, Suceso } from '../../dominio/simulacion';
+import { encuadraPartida, enPantalla, Pincel, prepara, quieto, Vista } from '../../infraestructura/render/pincel';
 
 export interface Marcha extends Resultado { empezada: boolean; }
+const MARGEN = { arriba: 150, abajo: 110, lados: 12 };
 const RECORRIDO = 58;
 const TECLAS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], a: [-1, 0], d: [1, 0], w: [0, -1], s: [0, 1] };
 
@@ -21,6 +22,7 @@ export class LienzoPartida {
   readonly aspecto = input.required<AspectoBola>();
   readonly marcha = output<Marcha>();
   readonly terminada = output<Resultado>();
+  readonly suceso = output<Suceso>();
   protected readonly teclas = new Set<string>();
   private readonly cv = viewChild.required<ElementRef<HTMLCanvasElement>>('cv');
   private dedo: { id: number; x0: number; y0: number; x: number; y: number } | null = null;
@@ -29,7 +31,7 @@ export class LienzoPartida {
   constructor() {
     const destruye = inject(DestroyRef);
     afterNextRender(() => {
-      const el = this.cv().nativeElement, t0 = performance.now(); let vivo = true, antes = t0, g: CanvasRenderingContext2D | null = null, ancho = 0, alto = 0, pincel: Pincel | null = null, de: Simulacion | null = null, aviso = 0, avisada = false;
+      const el = this.cv().nativeElement, t0 = performance.now(); let vivo = true, antes = t0, g: CanvasRenderingContext2D | null = null, ancho = 0, alto = 0, pincel: Pincel | null = null, de: Simulacion | null = null, aviso = 0, avisada = false, vista: Vista, sobra = 0, camara = 0;
       const obs = new ResizeObserver(() => { ancho = el.clientWidth; alto = el.clientHeight; if (ancho && alto) { g = prepara(el, ancho, alto); de = null; } });
       obs.observe(el); el.focus({ preventScroll: true });
       const cuadro = (a: number) => {
@@ -39,12 +41,16 @@ export class LienzoPartida {
         if (!g) return;
         if (this.sim?.nivel !== n) this.sim = new Simulacion(n);
         const s = this.sim;
-        if (de !== s) { if (de?.nivel !== n || !de) pincel = null; pincel = new Pincel(g, n, encuadra(n, ancho, alto, { arriba: 150, abajo: 110, lados: 12 }), s.cosas); de = s; avisada = s.terminada && avisada; aviso = 0; }
+        if (de !== s) { ({ vista, sobra } = encuadraPartida(n, ancho, alto, MARGEN)); camara = sobra; pincel = new Pincel(g, s.terreno, vista, s.cosas); de = s; avisada = s.terminada && avisada; aviso = 0; }
         s.avanza(dt, ...this.entrada());
+        for (const x of s.sucesos.splice(0)) this.suceso.emit(x);
+        // Si el mapa no cabe entero, la cámara acompaña a la bola
+        const quiere = Math.max(-sobra, Math.min(sobra, (MARGEN.arriba + alto - MARGEN.abajo) / 2 - enPantalla(vista!, s.bola.x, s.bola.y, s.terreno.casilla(Math.floor(s.bola.x), Math.floor(s.bola.y))?.h ?? s.bola.z)));
+        camara += (quiere - camara) * Math.min(1, dt * 4);
         aviso -= dt;
-        if (aviso <= 0) { aviso = .1; this.marcha.emit({ ms: s.ms, estrellas: s.estrellas, empezada: s.empezada }); }
+        if (aviso <= 0) { aviso = .1; this.marcha.emit({ ms: s.ms, estrellas: s.cogidas, empezada: s.empezada }); }
         if (s.terminada && s.bola.escala <= .02 && !avisada) { avisada = true; this.terminada.emit({ ms: s.ms, estrellas: s.estrellas }); }
-        g.clearRect(0, 0, ancho, alto); g.save();
+        g.clearRect(0, 0, ancho, alto); g.save(); g.translate(0, camara);
         if (!quieto()) { g.translate(ancho / 2, alto / 2); g.rotate(s.inclinacion[0] * .035); g.scale(1, 1 + s.inclinacion[1] * .03); g.translate(-ancho / 2, -alto / 2); }
         pincel!.dibuja((a - t0) / 1000, s.bola, this.aspecto()); g.restore();
         if (this.dedo) this.mando(g, this.dedo);
